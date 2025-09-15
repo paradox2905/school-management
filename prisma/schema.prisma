@@ -1,0 +1,350 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  password  String
+  role      UserRole
+  status    UserStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relationships
+  student Student?
+  teacher Teacher?
+  staff   Staff?
+  
+  // Messages
+  sentMessages     Message[] @relation("MessageSender")
+  receivedMessages Message[] @relation("MessageReceiver")
+  
+  // System logs
+  systemLogs SystemLog[]
+
+  @@map("users")
+}
+
+model Student {
+  id           String  @id @default(cuid())
+  userId       String  @unique
+  studentId    String  @unique
+  class        String
+  section      String
+  rollNo       String
+  guardianName String
+  contact      String
+  address      String?
+  dateOfBirth  DateTime?
+  
+  // Relationships
+  user         User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attendance   Attendance[]
+  results      Result[]
+  fees         Fee[]
+  libraryIssues LibraryIssue[]
+
+  @@map("students")
+}
+
+model Teacher {
+  id            String @id @default(cuid())
+  userId        String @unique
+  teacherId     String @unique
+  subject       String
+  classAssigned String
+  contact       String
+  qualification String?
+  experience    Int?
+  
+  // Relationships
+  user          User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exams         Exam[]
+  attendanceRecords Attendance[] @relation("AttendanceMarkedBy")
+  timetableSlots TimetableSlot[]
+  studyMaterials StudyMaterial[]
+
+  @@map("teachers")
+}
+
+model Staff {
+  id          String @id @default(cuid())
+  userId      String @unique
+  staffId     String @unique
+  designation StaffDesignation
+  department  String
+  contact     String
+  salary      Decimal?
+  
+  // Relationships
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("staff")
+}
+
+model Attendance {
+  id         String @id @default(cuid())
+  studentId  String
+  date       DateTime
+  status     AttendanceStatus
+  remarks    String?
+  markedBy   String?
+  createdAt  DateTime @default(now())
+  
+  // Relationships
+  student    Student @relation(fields: [studentId], references: [id])
+  teacher    Teacher? @relation("AttendanceMarkedBy", fields: [markedBy], references: [id])
+
+  @@unique([studentId, date])
+  @@map("attendance")
+}
+
+model Exam {
+  id        String   @id @default(cuid())
+  title     String
+  subject   String
+  class     String
+  section   String?
+  date      DateTime
+  maxMarks  Int
+  duration  Int // in minutes
+  teacherId String
+  createdAt DateTime @default(now())
+  
+  // Relationships
+  teacher   Teacher @relation(fields: [teacherId], references: [id])
+  results   Result[]
+
+  @@map("exams")
+}
+
+model Result {
+  id            String @id @default(cuid())
+  examId        String
+  studentId     String
+  marksObtained Int
+  grade         String?
+  remarks       String?
+  createdAt     DateTime @default(now())
+  
+  // Relationships
+  exam          Exam @relation(fields: [examId], references: [id])
+  student       Student @relation(fields: [studentId], references: [id])
+
+  @@unique([examId, studentId])
+  @@map("results")
+}
+
+model Fee {
+  id          String     @id @default(cuid())
+  studentId   String
+  feeType     FeeType
+  amount      Decimal
+  dueDate     DateTime
+  paidDate    DateTime?
+  status      FeeStatus  @default(PENDING)
+  description String?
+  createdAt   DateTime   @default(now())
+  
+  // Relationships
+  student     Student @relation(fields: [studentId], references: [id])
+
+  @@map("fees")
+}
+
+model TimetableSlot {
+  id        String   @id @default(cuid())
+  class     String
+  section   String
+  day       DayOfWeek
+  period    Int
+  subject   String
+  teacherId String?
+  room      String?
+  startTime String
+  endTime   String
+  
+  // Relationships
+  teacher   Teacher? @relation(fields: [teacherId], references: [id])
+
+  @@unique([class, section, day, period])
+  @@map("timetable_slots")
+}
+
+model LibraryBook {
+  id          String @id @default(cuid())
+  title       String
+  author      String
+  isbn        String? @unique
+  category    String
+  totalCopies Int
+  available   Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relationships
+  issues      LibraryIssue[]
+
+  @@map("library_books")
+}
+
+model LibraryIssue {
+  id         String    @id @default(cuid())
+  bookId     String
+  studentId  String
+  issuedDate DateTime  @default(now())
+  dueDate    DateTime
+  returnDate DateTime?
+  fine       Decimal?  @default(0)
+  status     IssueStatus @default(ISSUED)
+  
+  // Relationships
+  book       LibraryBook @relation(fields: [bookId], references: [id])
+  student    Student @relation(fields: [studentId], references: [id])
+
+  @@map("library_issues")
+}
+
+model StudyMaterial {
+  id          String @id @default(cuid())
+  title       String
+  description String?
+  filePath    String
+  fileType    String
+  class       String
+  subject     String
+  teacherId   String
+  uploadDate  DateTime @default(now())
+  
+  // Relationships
+  teacher     Teacher @relation(fields: [teacherId], references: [id])
+
+  @@map("study_materials")
+}
+
+model Message {
+  id         String      @id @default(cuid())
+  senderId   String
+  receiverId String
+  subject    String
+  content    String
+  type       MessageType @default(PERSONAL)
+  isRead     Boolean     @default(false)
+  createdAt  DateTime    @default(now())
+  
+  // Relationships
+  sender     User @relation("MessageSender", fields: [senderId], references: [id])
+  receiver   User @relation("MessageReceiver", fields: [receiverId], references: [id])
+
+  @@map("messages")
+}
+
+model Announcement {
+  id        String           @id @default(cuid())
+  title     String
+  content   String
+  targetRole UserRole?
+  priority  AnnouncementPriority @default(NORMAL)
+  isActive  Boolean          @default(true)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@map("announcements")
+}
+
+model SystemLog {
+  id        String    @id @default(cuid())
+  userId    String?
+  action    String
+  details   String?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime  @default(now())
+  
+  // Relationships
+  user      User? @relation(fields: [userId], references: [id])
+
+  @@map("system_logs")
+}
+
+// Enums
+enum UserRole {
+  ADMIN
+  TEACHER
+  STUDENT
+  STAFF
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum StaffDesignation {
+  CLERK
+  LIBRARIAN
+  ACCOUNTANT
+  ADMIN_STAFF
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  HALF_DAY
+}
+
+enum FeeType {
+  TUITION
+  LIBRARY
+  EXAM
+  TRANSPORT
+  MISCELLANEOUS
+}
+
+enum FeeStatus {
+  PENDING
+  PAID
+  OVERDUE
+  PARTIAL
+}
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+enum IssueStatus {
+  ISSUED
+  RETURNED
+  OVERDUE
+}
+
+enum MessageType {
+  PERSONAL
+  ANNOUNCEMENT
+  SYSTEM
+}
+
+enum AnnouncementPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
